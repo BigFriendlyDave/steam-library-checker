@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { extractHumbleItems, normalizeTitle, pickSteamMatch, createTitleMatcher, MATCH_MAX_AGE_MS, makersOverlap, isHumbleGamePage } = require('../src/lib/humble.js');
+const { extractHumbleItems, normalizeTitle, pickSteamMatch, createTitleMatcher, MATCH_MAX_AGE_MS, makersOverlap, isHumbleGamePage, withMakers } = require('../src/lib/humble.js');
 
 const fixture = (n) => fs.readFileSync(path.join(__dirname, 'fixtures', n), 'utf8');
 
@@ -128,6 +128,8 @@ test('only bundle and Choice pages are scanned', () => {
   assert.equal(isHumbleGamePage('/store'), false);
   assert.equal(isHumbleGamePage('/store/search'), false);
   assert.equal(isHumbleGamePage('/home/keys'), false);
+  assert.equal(isHumbleGamePage('/home/library'), true);
+  assert.equal(isHumbleGamePage('/home/library/content/abc'), true);
   assert.equal(isHumbleGamePage('/'), false);
 });
 
@@ -135,4 +137,13 @@ test('makersOverlap recognises initials (Ryu Ga Gotoku Studio = RGG Studio)', ()
   assert.equal(makersOverlap(['Ryu Ga Gotoku Studio'], ['RGG Studio', 'SEGA']), true);
   assert.equal(makersOverlap(['Clumsy Bear Studio'], ['XYZ Studio']), false);
   assert.equal(makersOverlap(['Two Words'], ['TW']), false, 'two-letter initials are too weak');
+});
+
+test('library: titles from the page get developers from matching page data (by normalized name)', () => {
+  const pageItems = [{ title: 'DYSMANTLE', steam: true, makers: ['10tons'] }, { title: 'Space Haven', steam: true, makers: ['Bugbyte Ltd.'] }];
+  assert.deepEqual(withMakers(['Dysmantle', 'Space Haven', 'Crisol: Theatre of Idols'], pageItems), [
+    { title: 'Dysmantle', makers: ['10tons'] },
+    { title: 'Space Haven', makers: ['Bugbyte Ltd.'] },
+    { title: 'Crisol: Theatre of Idols', makers: [] },
+  ]);
 });

@@ -34,8 +34,13 @@ Steam's store search, then double-checked by comparing the developer/publisher o
 shows **?** rather than guessing. If either side lists no developer, a ✅ says "matched by name only —
 double-check before gifting". Items that aren't Steam keys (e.g. Battle.net) get no marker.
 
-Choice carousel tiles get the marker in their top-left corner. Only bundle pages (`/games/…`) and the
-Choice page (`/membership…`) are checked; your Keys page isn't yet.
+Choice carousel tiles get the marker in their top-left corner.
+
+On **Your Library** (`/home/library`), each Steam row in the Purchased list gets a marker after its
+title — so you can see which unrevealed keys are for games you already own and can gift — and so does
+the Choice carousel at the top. Rows for other stores (no Steam icon) are left alone.
+
+Only bundle pages (`/games/…`), the Choice page (`/membership…`) and Your Library are checked.
 
 ## Install (Chrome, Edge, Brave)
 

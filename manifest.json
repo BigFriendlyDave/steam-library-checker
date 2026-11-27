@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Steam Library Checker",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Marks Steam games on YouTube descriptions and Humble Bundle pages: ✅ owned, 💙 wishlisted, ⚠️ not owned, with Steam prices and review scores on YouTube.",
   "permissions": [
     "storage"

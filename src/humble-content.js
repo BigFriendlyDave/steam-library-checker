@@ -1,7 +1,7 @@
 // Content script for Humble Bundle: marks Steam games on bundle and Choice pages
 // ✅ already in your Steam library (gift the key) · 💙 wishlisted · ⚠️ not owned · ? couldn't tell.
 (function () {
-  const { extractHumbleItems, ownershipStatus, isHumbleGamePage } = globalThis.SLC;
+  const { extractHumbleItems, ownershipStatus, isHumbleGamePage, withMakers } = globalThis.SLC;
   const BADGES = {
     owned: { text: '✅', title: 'Already in your Steam library — you can gift this key' },
     wishlisted: { text: '💙', title: 'On your Steam wishlist — not owned yet' },
@@ -61,7 +61,7 @@
         html = '';
       }
     }
-    const items = extractHumbleItems(html).filter((i) => i.steam).slice(0, MAX_TITLES);
+    const items = extractHumbleItems(html).filter((i) => i.steam);
     if (items.length) pages.set(url, { items, at: Date.now() });
     else {
       lastTry.set(url, Date.now());
@@ -80,6 +80,23 @@
     return { apps: new Set(state.apps), packages: new Set(state.packages), wishlist: new Set(state.wishlist || []) };
   }
 
+  // Library "Purchased" rows: a link to the item with a platform icon, then the title.
+  const ROW = 'a[href*="/home/library/content/"]';
+  const STEAM_ICON = '[role="img"][aria-label="Steam"]';
+  function libraryRowTitles() {
+    const titles = [];
+    for (const row of document.querySelectorAll(ROW)) {
+      if (!row.querySelector(STEAM_ICON)) continue;
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = walker.nextNode())) {
+        const t = n.nodeValue.trim();
+        if (t && !n.parentElement.closest('.slc-badge')) { titles.push(t); break; } // first text = title
+      }
+    }
+    return [...new Set(titles)];
+  }
+
   // Exact title text (cards, headings; not mentions inside descriptions) and image tiles labelled with a title.
   function titleSpots(want) {
     const found = [];
@@ -90,6 +107,8 @@
       if (!t || !want.has(t)) continue;
       const el = n.parentElement;
       if (!el || el.closest(SKIP)) continue;
+      const row = el.closest(ROW);
+      if (row && !row.querySelector(STEAM_ICON)) continue; // a Library row for another store (GOG, Epic…)
       found.push({ el, node: n, title: t });
     }
     for (const el of document.querySelectorAll('button[aria-label], a[aria-label]')) {
@@ -144,7 +163,12 @@
       do {
         again = false;
         if (!isHumbleGamePage(location.pathname)) { pageTitles = new Set(); break; }
-        const items = await steamItems();
+        const dataItems = await steamItems();
+        const rowTitles = libraryRowTitles();
+        const items = [
+          ...dataItems,
+          ...withMakers(rowTitles.filter((t) => !dataItems.some((i) => i.title === t)), dataItems),
+        ].slice(0, MAX_TITLES);
         pageTitles = new Set(items.map((i) => i.title));
         if (!items.length) break;
         const spots = titleSpots(pageTitles);

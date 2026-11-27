@@ -95,8 +95,15 @@
     return A.some((x) => B.some((y) => sameCompany(x, y)));
   }
 
-  // Only bundle pages and the Humble Choice page are checked (not the store, search, library…).
-  const isHumbleGamePage = (path) => /^\/(games|membership)(\/|$)/.test(path || '');
+  // Only bundle pages, the Humble Choice page and your Library are checked (not the store, search…).
+  const isHumbleGamePage = (path) => /^\/(games|membership|home\/library)(\/|$)/.test(path || '');
+
+  // Titles shown on the page (e.g. Library rows) → [{title, makers}], borrowing developers from the
+  // page data when the same game (by normalized name) is in it.
+  function withMakers(titles, pageItems) {
+    const byName = new Map((pageItems || []).map((i) => [normalizeTitle(i.title), i.makers || []]));
+    return titles.map((title) => ({ title, makers: byName.get(normalizeTitle(title)) || [] }));
+  }
 
   // Steam storesearch JSON → app id only when exactly one result has the same normalized name.
   function pickSteamMatch(title, json) {
@@ -181,7 +188,7 @@
     return { find };
   }
 
-  const api = { extractHumbleItems, normalizeTitle, pickSteamMatch, createTitleMatcher, MATCH_MAX_AGE_MS, makersOverlap, isHumbleGamePage };
+  const api = { extractHumbleItems, normalizeTitle, pickSteamMatch, createTitleMatcher, MATCH_MAX_AGE_MS, makersOverlap, isHumbleGamePage, withMakers };
   root.SLC = Object.assign(root.SLC || {}, api);
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
