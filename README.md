@@ -3,10 +3,14 @@
 A Chrome extension that marks Steam links in YouTube video descriptions:
 
 - ✅ — already in your Steam library
+- 💙 — on your Steam wishlist
 - ⚠️ — not in your library
-- grey **?** — couldn't check (not logged in to Steam yet, or a bundle link)
+- grey **?** — couldn't check (not logged in to the Steam store, a bundle link, or the extension
+  was just updated — reload the tab)
 
-Hover a marker to see what it means.
+Games you don't own also show Steam's current price, e.g. `-70% $8.99` (hover for the original
+price). Prices are in your Steam account's currency and refresh every hour. Free or unavailable
+games show no price.
 
 ## Install (Chrome, Edge, Brave)
 
@@ -18,7 +22,9 @@ Hover a marker to see what it means.
 6. Open any YouTube video with Steam links in the description.
 
 Click the extension's toolbar icon to see how many games it knows about, and press
-**Refresh library** after buying something (it also refreshes on its own every 6 hours).
+**Refresh library** after buying something or changing your wishlist (it also refreshes on its own every 6 hours).
+
+After updating the extension, reload any YouTube tabs that were already open.
 
 ## How it works
 
