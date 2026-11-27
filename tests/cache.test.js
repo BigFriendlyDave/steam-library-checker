@@ -20,7 +20,7 @@ function setup(responses) {
   });
   return { store, advance: (ms) => { t += ms; }, calls: () => calls, data };
 }
-const OK = { rgOwnedApps: [1, 2], rgOwnedPackages: [9] };
+const OK = { rgOwnedApps: [1, 2], rgOwnedPackages: [9], rgWishlist: [4] };
 
 test('MAX_AGE_MS is 6 hours', () => assert.equal(MAX_AGE_MS, 6 * HOUR));
 
@@ -29,6 +29,7 @@ test('first get fetches and caches', async () => {
   const st = await s.store.get();
   assert.deepEqual(st.apps, [1, 2]);
   assert.deepEqual(st.packages, [9]);
+  assert.deepEqual(st.wishlist, [4]);
   assert.equal(st.loggedIn, true);
   assert.equal(st.updatedAt, 1000);
   assert.equal(st.error, null);
@@ -70,6 +71,7 @@ test('logged out keeps previous lists', async () => {
   const st = await s.store.refresh();
   assert.equal(st.loggedIn, false);
   assert.deepEqual(st.apps, [1, 2]);
+  assert.deepEqual(st.wishlist, [4]);
   assert.equal(st.updatedAt, 1000);
 });
 

@@ -18,3 +18,11 @@ test('packages', () => {
 test('bundles are unknown', () => {
   assert.equal(ownershipStatus({ kind: 'bundle', id: 1 }, owned), 'unknown');
 });
+test('wishlist', () => {
+  const o = { apps: new Set([1]), packages: new Set(), wishlist: new Set([1, 5]) };
+  assert.equal(ownershipStatus({ kind: 'app', id: 5 }, o), 'wishlisted');
+  assert.equal(ownershipStatus({ kind: 'app', id: 1 }, o), 'owned');
+  assert.equal(ownershipStatus({ kind: 'app', id: 6 }, o), 'not-owned');
+  assert.equal(ownershipStatus({ kind: 'app', id: 5 }, { apps: new Set(), packages: new Set() }), 'not-owned');
+  assert.equal(ownershipStatus({ kind: 'bundle', id: 5 }, o), 'unknown');
+});

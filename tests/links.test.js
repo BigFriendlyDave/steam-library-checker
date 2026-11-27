@@ -19,3 +19,7 @@ test('non-steam hosts are ignored', () => {
   assert.equal(parseSteamLink('https://www.youtube.com/@nookrium'), null);
   assert.equal(parseSteamLink('not a url'), null);
 });
+test('only store-page links count', () => {
+  assert.equal(parseSteamLink('https://store.steampowered.com/news/app/1488200/view/1'), null);
+  assert.equal(parseSteamLink('https://store.steampowered.com/recommended/morelike/app/1488200/'), null);
+});

@@ -8,7 +8,8 @@
     const apps = json.rgOwnedApps;
     const packages = json.rgOwnedPackages;
     if (!isIdList(apps) || !isIdList(packages)) return null;
-    return { loggedIn: apps.length > 0 || packages.length > 0, apps, packages };
+    const wishlist = isIdList(json.rgWishlist) ? json.rgWishlist : [];
+    return { loggedIn: apps.length > 0 || packages.length > 0, apps, packages, wishlist };
   }
 
   function parsePackageApps(json, id) {

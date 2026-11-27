@@ -3,7 +3,7 @@
   const MAX_AGE_MS = 6 * 60 * 60 * 1000;
   const RETRY_MS = 60 * 1000; // when we have no data yet, don't hammer Steam
   const KEY = 'owned';
-  const EMPTY = { apps: [], packages: [], updatedAt: null, loggedIn: false, error: null, checkedAt: null };
+  const EMPTY = { apps: [], packages: [], wishlist: [], updatedAt: null, loggedIn: false, error: null, checkedAt: null };
 
   function createOwnedStore({ fetchUserdata, storage, now }) {
     const parseUserdata = (root.SLC && root.SLC.parseUserdata) || require('./steam.js').parseUserdata;
@@ -24,7 +24,7 @@
         next.error = 'Could not reach Steam: ' + (e && e.message ? e.message : e);
       }
       if (parsed && parsed.loggedIn) {
-        Object.assign(next, { apps: parsed.apps, packages: parsed.packages, updatedAt: now(), loggedIn: true, error: null });
+        Object.assign(next, { apps: parsed.apps, packages: parsed.packages, wishlist: parsed.wishlist, updatedAt: now(), loggedIn: true, error: null });
       } else if (parsed) {
         Object.assign(next, { loggedIn: false, error: null });
       }

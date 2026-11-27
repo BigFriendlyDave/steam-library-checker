@@ -1,7 +1,7 @@
 // Parses Steam store links (direct or wrapped in a YouTube redirect).
 (function (root) {
   const STEAM_HOST = 'store.steampowered.com';
-  const PATH_RE = /\/(app|sub|bundle)\/(\d+)/;
+  const PATH_RE = /^\/(?:agecheck\/)?(app|sub|bundle)\/(\d+)/;
 
   function parseSteamLink(href) {
     let url;
