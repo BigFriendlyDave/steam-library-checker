@@ -69,7 +69,10 @@
     if (typeof html !== 'string') return null;
     const open = html.match(/<a[^>]*itemprop="aggregateRating"[^>]*>/);
     if (!open) return null;
-    const tip = open[0].match(/data-tooltip-html="(\d+)% of the ([\d,]+) user reviews/);
+    // Tooltip wording and number format depend on the Steam language, e.g.
+    // "89% of the 15,732 user reviews…" / "89 % der 15.732 Nutzerreviews…" / "89 % des 15 732 évaluations…"
+    const tipText = (open[0].match(/data-tooltip-html="([^"]*)"/) || [])[1] || '';
+    const tip = tipText.match(/(\d{1,3})\s*%\D*?(\d{1,3}(?:[.,\s\u00a0\u202f]\d{3})+|\d+)/);
     if (!tip) return null;
     const block = html.slice(open.index, open.index + 3000);
     const label = block.match(/<div class="subtitle column[^"]*">\s*([^<:]+?)\s*:/);
@@ -80,7 +83,7 @@
       desc: decode(summary[2]),
       tone: summary[1],
       percent: Number(tip[1]),
-      total: Number(tip[2].replace(/,/g, '')),
+      total: Number(tip[2].replace(/\D/g, '')),
     };
   }
 

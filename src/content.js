@@ -69,19 +69,20 @@
   async function fillReviews(results) {
     const want = results.filter((r) => PRICED.has(r.status) && r.link.kind === 'app');
     if (!want.length) return;
-    const got = await send({ type: 'getReviews', apps: want.map((r) => r.link.id) });
-    if (!got) return;
-    for (const { a, href, link } of want) {
-      const badge = stillSame(a, href);
-      if (!badge || badge.querySelector('.slc-review')) continue;
+    // One request per game so each score shows as soon as its page loads
+    // (the background limits how many pages load at once).
+    await Promise.all(want.map(async ({ a, href, link }) => {
+      const got = await send({ type: 'getReviews', apps: [link.id] });
+      const badge = got && stillSame(a, href);
+      if (!badge || badge.querySelector('.slc-review')) return;
       const label = formatReview(got[link.id]);
-      if (!label) continue;
+      if (!label) return;
       const rs = document.createElement('span');
       rs.className = 'slc-review slc-review-' + label.tone;
       rs.textContent = label.text;
       rs.title = label.title;
       badge.append(rs);
-    }
+    }));
   }
 
   async function fillPrices(results) {

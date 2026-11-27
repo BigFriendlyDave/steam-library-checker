@@ -96,9 +96,35 @@ async function recycledLinkDuringPriceRequest() {
   }
 }
 
+async function reviewsArriveOneByOne() {
+  const { ctx } = await launch();
+  try {
+    const fixture = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'fixtures', 'store-365360.html'), 'utf8');
+    await ctx.route('https://store.steampowered.com/dynamicstore/userdata/**', (r) =>
+      r.fulfill({ contentType: 'application/json', body: JSON.stringify({ rgOwnedApps: [1488200], rgOwnedPackages: [] }) }));
+    await ctx.route('https://store.steampowered.com/app/**', async (r) => {
+      if (r.request().url().includes('/app/365360/')) await new Promise((res) => setTimeout(res, 6000));
+      r.fulfill({ contentType: 'text/html', body: fixture }).catch(() => {});
+    });
+    await ctx.route('https://www.youtube.com/watch**', (r) => r.fulfill({ contentType: 'text/html', body:
+      '<!doctype html><body><div id="description"><ytd-text-inline-expander><span>' +
+      'Slow <a href="https://store.steampowered.com/app/365360/">s</a> Fast <a href="https://store.steampowered.com/app/2292800/">f</a>' +
+      '</span></ytd-text-inline-expander></div></body>' }));
+    const page = await ctx.newPage();
+    await page.goto('https://www.youtube.com/watch?v=a');
+    const t0 = Date.now();
+    await page.waitForSelector('a[href*="2292800"] + .slc-badge .slc-review', { timeout: 4000 }).catch(() => {});
+    const fastShown = await page.$('a[href*="2292800"] + .slc-badge .slc-review');
+    assert.ok(fastShown, 'fast game score should not wait for the slow page');
+    console.log('PASS reviews arrive one by one (' + (Date.now() - t0) + 'ms)');
+  } finally {
+    await ctx.close();
+  }
+}
+
 (async () => {
   let failed = 0;
-  for (const t of [libraryChangeUpdatesBadges, busyPageStillGetsBadged, badgesDoNotWaitForPrices, recycledLinkDuringPriceRequest]) {
+  for (const t of [libraryChangeUpdatesBadges, busyPageStillGetsBadged, badgesDoNotWaitForPrices, recycledLinkDuringPriceRequest, reviewsArriveOneByOne]) {
     try { await t(); } catch (e) { failed++; console.error('FAIL', t.name, e.message.split('\n')[0]); }
   }
   if (failed) process.exit(1);

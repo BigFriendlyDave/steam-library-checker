@@ -67,9 +67,9 @@ test('caches for 7 days', async () => {
   await s.store.getReviews([5]);
   assert.equal(s.calls.length, 2);
 });
-test('failures and unexpected pages are not cached', async () => {
+test('fetch failures are not cached', async () => {
   let n = 0;
-  const s = setup(() => { n++; if (n === 1) throw new Error('down'); if (n === 2) return '<html>age gate</html>'; return OK(); });
+  const s = setup(() => { n++; if (n <= 2) throw new Error('down'); return OK(); });
   assert.equal((await s.store.getReviews([5]))[5], null);
   assert.equal((await s.store.getReviews([5]))[5], null);
   assert.equal((await s.store.getReviews([5]))[5].percent, 90);
@@ -86,4 +86,23 @@ test('concurrency limit is shared across overlapping callers (e.g. two tabs)', a
   const s = setup(OK);
   await Promise.all([s.store.getReviews([1, 2, 3, 4, 5]), s.store.getReviews([6, 7, 8, 9, 10])]);
   assert.equal(s.max(), 2);
+});
+
+test('parses non-English tooltips (number formats vary)', () => {
+  const de = parseReviewSummary(row('89 % der 15.732 Nutzerreviews für dieses Spiel sind positiv.', 'positive', 'Sehr positiv', 'Alle Rezensionen'));
+  assert.equal(de.percent, 89);
+  assert.equal(de.total, 15732);
+  assert.equal(de.label, 'Alle Rezensionen');
+  const fr = parseReviewSummary(row('89 % des 15 732 évaluations sont positives.', 'positive', 'Très positives'));
+  assert.equal(fr.total, 15732);
+});
+
+test('a page with no score is remembered for a day, not refetched every scan', async () => {
+  const s = setup(() => row('Need more user reviews to generate a score', 'not_enough_reviews', '3 user reviews'));
+  assert.equal((await s.store.getReviews([5]))[5], null);
+  await s.store.getReviews([5]);
+  assert.equal(s.calls.length, 1);
+  s.advance(24 * 60 * 60 * 1000 + 1);
+  await s.store.getReviews([5]);
+  assert.equal(s.calls.length, 2);
 });
