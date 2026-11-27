@@ -1,0 +1,21 @@
+.slc-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 4px;
+  font-size: 1em;
+  line-height: 1;
+  vertical-align: baseline;
+  cursor: help;
+  user-select: none;
+}
+.slc-badge.slc-unknown {
+  width: 1.15em;
+  height: 1.15em;
+  border-radius: 50%;
+  background: #8a8a8a;
+  color: #fff;
+  font-size: 0.8em;
+  font-weight: 700;
+  font-family: Roboto, Arial, sans-serif;
+}
