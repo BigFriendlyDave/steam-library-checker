@@ -1,5 +1,5 @@
 // Background service worker: owns all requests to Steam and the cache.
-importScripts('lib/steam.js', 'lib/cache.js', 'lib/prices.js', 'lib/reviews.js');
+importScripts('lib/steam.js', 'lib/cache.js', 'lib/prices.js', 'lib/reviews.js', 'lib/humble.js');
 
 const STORE = 'https://store.steampowered.com';
 const FETCH_TIMEOUT_MS = 8000; // Steam is slow during big sales; never hang forever
@@ -32,6 +32,12 @@ const owned = SLC.createOwnedStore({
 });
 
 const PKG_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+const titles = SLC.createTitleMatcher({
+  search: (title) => fetchJson(STORE + '/api/storesearch/?l=english&cc=us&term=' + encodeURIComponent(title)),
+  storage,
+  now: () => Date.now(),
+});
 
 const reviews = SLC.createReviewStore({
   fetchPage: (id) => fetchText(STORE + '/app/' + id + '/'),
@@ -67,7 +73,7 @@ async function getPackageApps(id) {
 (async () => {
   const all = await chrome.storage.local.get(null);
   const now = Date.now();
-  const old = [...SLC.staleKeys(all, 'pkg:', now, PKG_MAX_AGE_MS), ...SLC.staleKeys(all, 'price:', now, SLC.PRICE_MAX_AGE_MS), ...SLC.staleKeys(all, 'review:', now, SLC.REVIEW_MAX_AGE_MS)];
+  const old = [...SLC.staleKeys(all, 'pkg:', now, PKG_MAX_AGE_MS), ...SLC.staleKeys(all, 'price:', now, SLC.PRICE_MAX_AGE_MS), ...SLC.staleKeys(all, 'review:', now, SLC.REVIEW_MAX_AGE_MS), ...SLC.staleKeys(all, 'match:', now, SLC.MATCH_MAX_AGE_MS)];
   if (old.length) await chrome.storage.local.remove(old);
 })();
 
@@ -78,6 +84,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     getPackageApps: () => getPackageApps(Number(msg.id)),
     getPrices: () => prices.getPrices({ apps: msg.apps || [], subs: msg.subs || [] }),
     getReviews: () => reviews.getReviews(msg.apps || []),
+    findSteamApps: () => titles.find(msg.titles || []),
   };
   const h = msg && handlers[msg.type];
   if (!h) return false;

@@ -1,0 +1,62 @@
+// Humble Bundle pages: Steam games get ✅ / 💙 / ⚠️ / ? next to their titles.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { launch } = require('./helpers.js');
+
+const data = (n) => fs.readFileSync(path.join(__dirname, '..', 'fixtures', n), 'utf8').replace(/<\/?(html|body)>|<!doctype html>/g, '');
+const card = (t) => `<div data-testid="bundle-item-card"><div class="p-3"><div class="line-clamp-2 font-extrabold">${t}</div></div></div>`;
+const BUNDLE = `<!doctype html><html><body>
+  <div id="cards">${['Zoominoes', 'Into The Grid', 'Panzer Deck', 'Lost For Swords'].map(card).join('')}</div>
+  <div class="html-text"><p>Build a zoo in <em>Zoominoes</em>!</p></div>
+  ${data('humble-bundle.html')}</body></html>`;
+const CHOICE = `<!doctype html><html><body>${data('humble-choice.html')}</body></html>`;
+
+const APPS = { Zoominoes: 3282420, 'Into The Grid': 2576200, 'Panzer Deck': 3872650, 'Space Haven': 979110, 'The Outer Worlds 2': 1449110 };
+
+(async () => {
+  const { ctx } = await launch();
+  try {
+    const searches = [];
+    await ctx.route('https://store.steampowered.com/dynamicstore/userdata/**', (r) =>
+      r.fulfill({ contentType: 'application/json', body: JSON.stringify({ rgOwnedApps: [3282420, 979110], rgOwnedPackages: [], rgWishlist: [3872650] }) }));
+    await ctx.route('https://store.steampowered.com/api/storesearch/**', (r) => {
+      const term = new URL(r.request().url()).searchParams.get('term');
+      searches.push(term);
+      const id = APPS[term];
+      r.fulfill({ contentType: 'application/json', body: JSON.stringify({ total: id ? 1 : 0, items: id ? [{ type: 'app', id, name: term }] : [] }) });
+    });
+    await ctx.route('https://www.humblebundle.com/games/test', (r) => r.fulfill({ contentType: 'text/html', body: BUNDLE }));
+    await ctx.route('https://www.humblebundle.com/membership', (r) => r.fulfill({ contentType: 'text/html', body: CHOICE }));
+
+    const page = await ctx.newPage();
+    await page.goto('https://www.humblebundle.com/games/test');
+    await page.waitForFunction(() => document.querySelectorAll('#cards .slc-badge').length === 4, null, { timeout: 10000 });
+    const marks = await page.evaluate(() => [...document.querySelectorAll('#cards .line-clamp-2')].map((e) => {
+      const b = e.querySelector('.slc-badge');
+      return b && [e.firstChild.textContent, b.className.replace('slc-badge ', ''), b.title];
+    }));
+    console.log(marks);
+    assert.deepEqual(marks.map((m) => m[1]), ['slc-owned', 'slc-not-owned', 'slc-wishlisted', 'slc-unknown']);
+    assert.match(marks[0][2], /gift/i);
+    assert.match(marks[3][2], /couldn't find/i);
+    assert.equal(await page.locator('.html-text .slc-badge').count(), 0, 'no badge inside description text');
+    await page.waitForTimeout(800);
+    assert.equal(await page.locator('.slc-badge').count(), 4, 'one badge per title');
+
+    // Client-side navigation to the Choice page: the extension re-reads the new page's data.
+    await page.evaluate(() => {
+      history.pushState({}, '', '/membership');
+      document.body.insertAdjacentHTML('beforeend', '<section id="choice"><h3>Space Haven</h3><h3>The Outer Worlds 2</h3></section>');
+    });
+    await page.waitForFunction(() => document.querySelectorAll('#choice .slc-badge').length >= 1, null, { timeout: 10000 });
+    await page.waitForTimeout(800);
+    const choice = await page.evaluate(() => [...document.querySelectorAll('#choice h3')].map((h) => (h.querySelector('.slc-badge') || {}).className || 'none'));
+    console.log(choice);
+    assert.deepEqual(choice, ['slc-badge slc-owned', 'none'], 'Outer Worlds 2 is not a Steam key, so no badge');
+    assert.ok(!searches.includes('The Outer Worlds 2'), 'non-Steam items are not looked up');
+    console.log('E2E PASS');
+  } finally {
+    await ctx.close();
+  }
+})().catch((e) => { console.error('E2E FAIL', e.message); process.exit(1); });

@@ -18,6 +18,20 @@ mixed, red negative); hover for the full verdict, such as "Very Positive · 95% 
 read from each game's store page (two at a time) and remembered for a week. Games with too few
 reviews show no score.
 
+## Humble Bundle
+
+On Humble Bundle **bundle pages** and the **Humble Choice** page, each game delivered as a Steam key gets
+the same markers next to its title:
+
+- ✅ — already in your Steam library, so you can gift that key
+- 💙 — on your Steam wishlist
+- ⚠️ — not in your Steam library
+- grey **?** — couldn't match the title to a Steam game (check it yourself), or not logged in to Steam
+
+Humble doesn't say which Steam game each item is, so titles are matched to Steam by exact name using
+Steam's store search (remembered for 30 days). If there isn't exactly one exact match, it shows **?**
+rather than guessing. Items that aren't Steam keys (e.g. Battle.net) get no marker.
+
 ## Install (Chrome, Edge, Brave)
 
 1. Unzip `steam-library-checker.zip` somewhere you'll keep it (Chrome loads it from that folder).
