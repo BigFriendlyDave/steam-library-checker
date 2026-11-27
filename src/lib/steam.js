@@ -61,6 +61,38 @@
     return { text: price.finalFormatted, title: '' };
   }
 
-  root.SLC = Object.assign(root.SLC || {}, { parseUserdata, parsePackageApps, parsePackageDetails, parseAppPrices, formatPrice });
-  if (typeof module !== 'undefined') module.exports = { parseUserdata, parsePackageApps, parsePackageDetails, parseAppPrices, formatPrice };
+  const TONES = new Set(['positive', 'mixed', 'negative']);
+  const decode = (t) => t.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').trim();
+
+  // Review = {label, desc, tone, percent, total} from the store page's main review summary row.
+  function parseReviewSummary(html) {
+    if (typeof html !== 'string') return null;
+    const open = html.match(/<a[^>]*itemprop="aggregateRating"[^>]*>/);
+    if (!open) return null;
+    const tip = open[0].match(/data-tooltip-html="(\d+)% of the ([\d,]+) user reviews/);
+    if (!tip) return null;
+    const block = html.slice(open.index, open.index + 3000);
+    const label = block.match(/<div class="subtitle column[^"]*">\s*([^<:]+?)\s*:/);
+    const summary = block.match(/class="game_review_summary (\w+)"[^>]*>([^<]+)</);
+    if (!summary || !TONES.has(summary[1])) return null;
+    return {
+      label: label ? decode(label[1]) : 'All Reviews',
+      desc: decode(summary[2]),
+      tone: summary[1],
+      percent: Number(tip[1]),
+      total: Number(tip[2].replace(/,/g, '')),
+    };
+  }
+
+  function formatReview(r) {
+    if (!r) return null;
+    return {
+      text: '👍 ' + r.percent + '%',
+      title: r.desc + ' · ' + r.percent + '% of ' + r.total.toLocaleString('en-US') + ' reviews (' + r.label + ')',
+      tone: r.tone,
+    };
+  }
+
+  root.SLC = Object.assign(root.SLC || {}, { parseUserdata, parsePackageApps, parsePackageDetails, parseAppPrices, formatPrice, parseReviewSummary, formatReview });
+  if (typeof module !== 'undefined') module.exports = { parseUserdata, parsePackageApps, parsePackageDetails, parseAppPrices, formatPrice, parseReviewSummary, formatReview };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
