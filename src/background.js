@@ -35,6 +35,7 @@ const PKG_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const titles = SLC.createTitleMatcher({
   search: (title) => fetchJson(STORE + '/api/storesearch/?l=english&cc=us&term=' + encodeURIComponent(title)),
+  details: (appid) => fetchJson(STORE + '/api/appdetails?appids=' + appid + '&filters=developers,publishers'),
   storage,
   now: () => Date.now(),
 });
@@ -77,14 +78,17 @@ async function getPackageApps(id) {
   if (old.length) await chrome.storage.local.remove(old);
 })();
 
+self.slcMessageCount = 0; // read by the end-to-end tests
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  self.slcMessageCount++;
   const handlers = {
     getOwned: () => owned.get(),
     refresh: () => owned.refresh(),
     getPackageApps: () => getPackageApps(Number(msg.id)),
     getPrices: () => prices.getPrices({ apps: msg.apps || [], subs: msg.subs || [] }),
     getReviews: () => reviews.getReviews(msg.apps || []),
-    findSteamApps: () => titles.find(msg.titles || []),
+    findSteamApps: () => titles.find((msg.items || []).slice(0, 60)),
   };
   const h = msg && handlers[msg.type];
   if (!h) return false;

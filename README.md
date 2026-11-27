@@ -29,8 +29,13 @@ the same markers next to its title:
 - grey **?** — couldn't match the title to a Steam game (check it yourself), or not logged in to Steam
 
 Humble doesn't say which Steam game each item is, so titles are matched to Steam by exact name using
-Steam's store search (remembered for 30 days). If there isn't exactly one exact match, it shows **?**
-rather than guessing. Items that aren't Steam keys (e.g. Battle.net) get no marker.
+Steam's store search, then double-checked by comparing the developer/publisher on both sides
+(remembered for 30 days). If there isn't exactly one exact match, or the developers don't match, it
+shows **?** rather than guessing. If either side lists no developer, a ✅ says "matched by name only —
+double-check before gifting". Items that aren't Steam keys (e.g. Battle.net) get no marker.
+
+Choice carousel tiles get the marker in their top-left corner. Only bundle pages (`/games/…`) and the
+Choice page (`/membership…`) are checked; your Keys page isn't yet.
 
 ## Install (Chrome, Edge, Brave)
 

@@ -1,16 +1,24 @@
 // Content script for Humble Bundle: marks Steam games on bundle and Choice pages
 // ✅ already in your Steam library (gift the key) · 💙 wishlisted · ⚠️ not owned · ? couldn't tell.
 (function () {
-  const { extractHumbleItems, ownershipStatus } = globalThis.SLC;
+  const { extractHumbleItems, ownershipStatus, isHumbleGamePage } = globalThis.SLC;
   const BADGES = {
     owned: { text: '✅', title: 'Already in your Steam library — you can gift this key' },
     wishlisted: { text: '💙', title: 'On your Steam wishlist — not owned yet' },
     'not-owned': { text: '⚠️', title: 'Not in your Steam library' },
     unknown: { text: '?', title: "Couldn't check — log in to Steam in Chrome" },
   };
-  const NO_MATCH_TITLE = "Couldn't find this game on Steam by name — check it yourself";
+  const OWNED_NAME_ONLY = 'Already in your Steam library (matched by name only — double-check before gifting)';
+  const REASONS = {
+    'no-match': "Couldn't find this game on Steam by name — check it yourself",
+    'different-developer': 'A Steam game has this name but a different developer — check it yourself',
+  };
+  const LOOKUP_FAILED = "Couldn't reach Steam to identify this game — try reloading later";
   const ORPHAN_TITLE = 'Extension was updated — reload this tab';
   const SKIP = 'p, script, style, textarea, input, [contenteditable], .slc-badge';
+  const MAX_TITLES = 60; // a bundle or Choice month never has more; protects Steam from bursts
+  const PAGE_TTL_MS = 5 * 60 * 1000;
+  const RETRY_MS = 5000;
 
   let orphaned = false;
   const alive = () => {
@@ -31,37 +39,49 @@
       }
     });
 
-  // Steam games on the current page. The first page's data is in the document; after Humble's
-  // client-side navigation it isn't, so fetch the new URL's HTML once and read it from there.
-  const firstUrl = location.href;
-  const itemsByUrl = new Map();
-  async function steamTitles() {
+  // Steam games on the current page: [{title, makers}]. The first page's data is in the document;
+  // after Humble's client-side navigation it isn't, so the new URL's HTML is fetched and read.
+  const firstUrl = location.href.split('#')[0];
+  const pages = new Map(); // url -> {items, at} (only successful, non-empty reads are kept)
+  const lastTry = new Map(); // url -> time of last failed read
+  const tries = new Map(); // url -> failed reads so far (bundles with no Steam keys stop after 3)
+  const MAX_TRIES = 3;
+  async function steamItems() {
     const url = location.href.split('#')[0];
-    if (!itemsByUrl.has(url)) {
-      itemsByUrl.set(url, (async () => {
-        let html = '';
-        if (url === firstUrl.split('#')[0]) html = document.documentElement.innerHTML;
-        else {
-          try {
-            html = await (await fetch(url, { credentials: 'include' })).text();
-          } catch {
-            html = '';
-          }
-        }
-        return extractHumbleItems(html).filter((i) => i.steam).map((i) => i.title);
-      })());
+    const hit = pages.get(url);
+    if (hit && Date.now() - hit.at < PAGE_TTL_MS) return hit.items;
+    if (Date.now() - (lastTry.get(url) || 0) < RETRY_MS || (!hit && (tries.get(url) || 0) >= MAX_TRIES)) return hit ? hit.items : [];
+    let html = '';
+    if (url === firstUrl && !hit) html = document.documentElement.innerHTML;
+    else {
+      try {
+        const res = await fetch(url, { credentials: 'include' });
+        html = res.ok ? await res.text() : '';
+      } catch {
+        html = '';
+      }
     }
-    return itemsByUrl.get(url);
+    const items = extractHumbleItems(html).filter((i) => i.steam).slice(0, MAX_TITLES);
+    if (items.length) pages.set(url, { items, at: Date.now() });
+    else {
+      lastTry.set(url, Date.now());
+      tries.set(url, (tries.get(url) || 0) + 1);
+      if (tries.get(url) < MAX_TRIES) setTimeout(schedule, RETRY_MS + 100); // try again even if the page stays quiet
+    }
+    return items.length ? items : hit ? hit.items : [];
   }
+
+  // Remembered in this tab so busy pages (countdowns, carousels) don't keep asking the background.
+  let ownedState = null; // last getOwned answer
+  const matches = new Map(); // title -> matcher verdict
 
   function toOwned(state) {
     if (!state || state.updatedAt == null) return null;
     return { apps: new Set(state.apps), packages: new Set(state.packages), wishlist: new Set(state.wishlist || []) };
   }
 
-  // Text nodes that are exactly a game title (cards, headings), not mentions inside descriptions.
-  function titleNodes(titles) {
-    const want = new Set(titles);
+  // Exact title text (cards, headings; not mentions inside descriptions) and image tiles labelled with a title.
+  function titleSpots(want) {
     const found = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let n;
@@ -72,20 +92,24 @@
       if (!el || el.closest(SKIP)) continue;
       found.push({ el, node: n, title: t });
     }
-    // Image tiles (e.g. the Choice carousel) are buttons/links labelled with the title.
     for (const el of document.querySelectorAll('button[aria-label], a[aria-label]')) {
       const t = el.getAttribute('aria-label').trim();
       if (!want.has(t) || el.closest(SKIP)) continue;
-      const ownText = [...el.childNodes].some((x) => x.nodeType === 3 ? x.nodeValue.trim() : x.nodeType === 1 && !x.matches('.slc-badge') && x.textContent.trim());
+      const ownText = [...el.childNodes].some((x) => (x.nodeType === 3 ? x.nodeValue.trim() : x.nodeType === 1 && !x.matches('.slc-badge') && x.textContent.trim()));
       if (!ownText) found.push({ el, node: null, title: t });
     }
     return found;
   }
 
-  // node: the title's text node (badge goes right after it), or null for an image tile (badge in its corner).
+  const existing = (el, node) => {
+    const b = node ? node.nextSibling : el.querySelector(':scope > .slc-badge.slc-overlay');
+    return b && b.nodeType === 1 && b.classList.contains('slc-badge') ? b : null;
+  };
+
+  // node: the title's text node (badge right after it), or null for an image tile (badge in its corner).
   function place(el, node, title, status, tip) {
-    const old = el.querySelector(':scope > .slc-badge');
-    if (old && old.dataset.slcFor === title && old.dataset.slcStatus === status) return;
+    const old = existing(el, node);
+    if (old && old.dataset.slcFor === title && old.dataset.slcStatus === status && old.title === tip) return;
     if (old) old.remove();
     const b = document.createElement('span');
     b.className = 'slc-badge slc-' + status + (node ? '' : ' slc-overlay');
@@ -100,6 +124,17 @@
     else el.append(b);
   }
 
+  function judge(title, owned) {
+    if (orphaned) return ['unknown', ORPHAN_TITLE];
+    if (!owned) return ['unknown', BADGES.unknown.title];
+    const m = matches.get(title);
+    if (!m) return ['unknown', LOOKUP_FAILED];
+    if (!m.appid) return ['unknown', REASONS[m.reason] || REASONS['no-match']];
+    const status = ownershipStatus({ kind: 'app', id: m.appid }, owned);
+    return [status, status === 'owned' && !m.verified ? OWNED_NAME_ONLY : BADGES[status].title];
+  }
+
+  let pageTitles = new Set();
   let scanning = false;
   let again = false;
   async function scan() {
@@ -108,24 +143,24 @@
     try {
       do {
         again = false;
-        const titles = await steamTitles();
-        if (!titles.length) break;
-        const spots = titleNodes(titles);
+        if (!isHumbleGamePage(location.pathname)) { pageTitles = new Set(); break; }
+        const items = await steamItems();
+        pageTitles = new Set(items.map((i) => i.title));
+        if (!items.length) break;
+        const spots = titleSpots(pageTitles);
         if (!spots.length) break;
-        const [state, apps] = await Promise.all([
-          send({ type: 'getOwned' }),
-          send({ type: 'findSteamApps', titles: [...new Set(spots.map((s) => s.title))] }),
-        ]);
-        const owned = toOwned(state);
+        const onPage = new Set(spots.map((s) => s.title));
+        // Ask the background only for what this tab doesn't know yet.
+        if (!ownedState) ownedState = await send({ type: 'getOwned' });
+        const unknown = items.filter((i) => onPage.has(i.title) && !matches.has(i.title));
+        if (unknown.length) {
+          const got = await send({ type: 'findSteamApps', items: unknown });
+          for (const i of unknown) if (got && got[i.title]) matches.set(i.title, got[i.title]);
+        }
+        const owned = toOwned(ownedState);
         for (const { el, node, title } of spots) {
           if (!(node || el).isConnected) continue;
-          const appid = apps ? apps[title] : null;
-          let status;
-          let tip;
-          if (orphaned) { status = 'unknown'; tip = ORPHAN_TITLE; }
-          else if (!owned) { status = 'unknown'; tip = BADGES.unknown.title; }
-          else if (!appid) { status = 'unknown'; tip = NO_MATCH_TITLE; }
-          else { status = ownershipStatus({ kind: 'app', id: appid }, owned); tip = BADGES[status].title; }
+          const [status, tip] = judge(title, owned);
           place(el, node, title, status, tip);
         }
         if (orphaned) observer.disconnect();
@@ -139,6 +174,7 @@
   const MAX_WAIT_MS = 1000;
   let timer = null;
   let firstPending = null;
+  let lastPath = location.pathname;
   const run = () => { clearTimeout(timer); timer = null; firstPending = null; scan(); };
   const schedule = () => {
     const now = Date.now();
@@ -146,15 +182,22 @@
     clearTimeout(timer);
     timer = setTimeout(run, Math.max(0, Math.min(DEBOUNCE_MS, firstPending + MAX_WAIT_MS - now)));
   };
-  const ours = (x) => x.nodeType === 1 && (x.classList.contains('slc-badge') || x.closest('.slc-badge'));
+  const ours = (x) => x.nodeType === 1 && (x.classList.contains('slc-badge') || !!x.closest('.slc-badge'));
+  const relevant = (m) => {
+    if (m.type === 'characterData') return pageTitles.has((m.target.nodeValue || '').trim());
+    const nodes = [...m.addedNodes, ...m.removedNodes];
+    return nodes.length > 0 && !nodes.every(ours);
+  };
   const observer = new MutationObserver((muts) => {
-    if (muts.every((m) => [...m.addedNodes, ...m.removedNodes].length && [...m.addedNodes, ...m.removedNodes].every(ours))) return;
-    schedule();
+    if (location.pathname !== lastPath) { lastPath = location.pathname; schedule(); return; }
+    if (muts.some(relevant)) schedule();
   });
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 
   if (alive()) chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.owned) schedule();
+    if (area !== 'local' || !changes.owned) return;
+    ownedState = changes.owned.newValue || null;
+    schedule();
   });
   schedule();
 })();
