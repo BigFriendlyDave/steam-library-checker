@@ -1,6 +1,6 @@
 // Content script: finds Steam links in YouTube descriptions and adds ownership badges.
 (function () {
-  const { parseSteamLink, ownershipStatus, formatPrice } = globalThis.SLC;
+  const { parseSteamLink, ownershipStatus, formatPrice, formatReview } = globalThis.SLC;
   const SCOPE = '#description, #description-inline-expander, ytd-text-inline-expander, ytd-video-secondary-info-renderer';
   const BADGES = {
     owned: { text: '✅', title: 'In your library' },
@@ -60,6 +60,30 @@
   }
 
   // Prices arrive after the badges; only fill a badge that still belongs to the same link.
+  const stillSame = (a, href) => {
+    const badge = badgeFor(a);
+    return a.isConnected && a.href === href && badge && badge.dataset.slcFor === href ? badge : null;
+  };
+
+  // Review scores for games he doesn't own (apps only), appended after the price.
+  async function fillReviews(results) {
+    const want = results.filter((r) => PRICED.has(r.status) && r.link.kind === 'app');
+    if (!want.length) return;
+    const got = await send({ type: 'getReviews', apps: want.map((r) => r.link.id) });
+    if (!got) return;
+    for (const { a, href, link } of want) {
+      const badge = stillSame(a, href);
+      if (!badge || badge.querySelector('.slc-review')) continue;
+      const label = formatReview(got[link.id]);
+      if (!label) continue;
+      const rs = document.createElement('span');
+      rs.className = 'slc-review slc-review-' + label.tone;
+      rs.textContent = label.text;
+      rs.title = label.title;
+      badge.append(rs);
+    }
+  }
+
   async function fillPrices(results) {
     const want = results.filter((r) => PRICED.has(r.status));
     if (!want.length) return;
@@ -79,7 +103,7 @@
       ps.className = 'slc-price';
       ps.textContent = label.text;
       if (label.title) ps.title = label.title;
-      badge.append(ps);
+      badge.insertBefore(ps, badge.querySelector('.slc-review')); // price before review score
     }
   }
 
@@ -129,6 +153,7 @@
           results.push({ a, link, href, status });
         }
         fillPrices(results); // not awaited: badges never wait for prices
+        fillReviews(results);
         if (orphaned) observer.disconnect();
       } while (again);
     } finally {

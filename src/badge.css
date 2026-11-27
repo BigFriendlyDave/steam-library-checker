@@ -42,3 +42,18 @@
   background: rgba(127, 127, 127, 0.2);
   color: inherit;
 }
+
+.slc-review {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 0.85em;
+  font-weight: 600;
+  font-family: Roboto, Arial, sans-serif;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: rgba(127, 127, 127, 0.18);
+}
+.slc-review-positive { color: #66c0f4; }
+.slc-review-mixed { color: #c9a33a; }
+.slc-review-negative { color: #d9534f; }

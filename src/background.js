@@ -1,5 +1,5 @@
 // Background service worker: owns all requests to Steam and the cache.
-importScripts('lib/steam.js', 'lib/cache.js', 'lib/prices.js');
+importScripts('lib/steam.js', 'lib/cache.js', 'lib/prices.js', 'lib/reviews.js');
 
 const STORE = 'https://store.steampowered.com';
 const FETCH_TIMEOUT_MS = 8000; // Steam is slow during big sales; never hang forever
@@ -7,6 +7,12 @@ const storage = {
   get: async (k) => (await chrome.storage.local.get(k))[k],
   set: async (k, v) => chrome.storage.local.set({ [k]: v }),
 };
+
+async function fetchText(url) {
+  const res = await fetch(url, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.text();
+}
 
 async function fetchJson(url) {
   const res = await fetch(url, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
@@ -26,6 +32,12 @@ const owned = SLC.createOwnedStore({
 });
 
 const PKG_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+const reviews = SLC.createReviewStore({
+  fetchPage: (id) => fetchText(STORE + '/app/' + id + '/'),
+  storage,
+  now: () => Date.now(),
+});
 const packageUrl = (id) => STORE + '/api/packagedetails?packageids=' + id;
 
 const prices = SLC.createPriceStore({
@@ -55,7 +67,7 @@ async function getPackageApps(id) {
 (async () => {
   const all = await chrome.storage.local.get(null);
   const now = Date.now();
-  const old = [...SLC.staleKeys(all, 'pkg:', now, PKG_MAX_AGE_MS), ...SLC.staleKeys(all, 'price:', now, SLC.PRICE_MAX_AGE_MS)];
+  const old = [...SLC.staleKeys(all, 'pkg:', now, PKG_MAX_AGE_MS), ...SLC.staleKeys(all, 'price:', now, SLC.PRICE_MAX_AGE_MS), ...SLC.staleKeys(all, 'review:', now, SLC.REVIEW_MAX_AGE_MS)];
   if (old.length) await chrome.storage.local.remove(old);
 })();
 
@@ -65,6 +77,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     refresh: () => owned.refresh(),
     getPackageApps: () => getPackageApps(Number(msg.id)),
     getPrices: () => prices.getPrices({ apps: msg.apps || [], subs: msg.subs || [] }),
+    getReviews: () => reviews.getReviews(msg.apps || []),
   };
   const h = msg && handlers[msg.type];
   if (!h) return false;

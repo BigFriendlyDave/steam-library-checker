@@ -36,6 +36,12 @@ async function counts(page) {
       const po = (initial, final, d) => ({ success: true, data: { price_overview: { currency: 'USD', initial, final, discount_percent: d, initial_formatted: '$' + (initial / 100).toFixed(2), final_formatted: '$' + (final / 100).toFixed(2) } } });
       r.fulfill({ contentType: 'application/json', body: JSON.stringify({ 2292800: po(1999, 999, 50), 365360: po(2999, 899, 70), 1488200: po(1999, 699, 65) }) });
     });
+    const STORE_PAGE = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'store-365360.html'), 'utf8');
+    const pageRequests = [];
+    await ctx.route('https://store.steampowered.com/app/**', (r) => {
+      pageRequests.push(new URL(r.request().url()).pathname);
+      r.fulfill({ contentType: 'text/html', body: STORE_PAGE });
+    });
     await ctx.route('https://www.youtube.com/watch**', (r) => r.fulfill({ contentType: 'text/html', body: FIXTURE }));
 
     let [sw] = ctx.serviceWorkers();
@@ -57,6 +63,16 @@ async function counts(page) {
     assert.equal(await page.locator('.slc-badge.slc-owned .slc-price').count(), 0);
     assert.equal(await page.locator('.slc-badge.slc-unknown .slc-price').count(), 0);
     assert.equal(await page.textContent('.slc-badge.slc-not-owned .slc-mark'), '⚠️');
+    await page.waitForSelector('.slc-not-owned .slc-review', { timeout: 8000 });
+    assert.equal(await page.textContent('.slc-not-owned .slc-review'), '👍 89%');
+    assert.match(await page.getAttribute('.slc-not-owned .slc-review', 'title'), /^Very Positive · 89% of 15,732 reviews/);
+    assert.ok(await page.$('.slc-not-owned .slc-review.slc-review-positive'));
+    await page.waitForSelector('.slc-wishlisted .slc-review', { timeout: 8000 });
+    assert.equal(await page.locator('.slc-owned .slc-review').count(), 0);
+    assert.equal(await page.locator('.slc-unknown .slc-review').count(), 0);
+    assert.ok(!pageRequests.some((p) => p.startsWith('/app/1488200')), 'no store page fetched for an owned game');
+    // review comes after the price
+    assert.deepEqual(await page.evaluate(() => [...document.querySelector('.slc-not-owned').children].map((c) => c.className.split(' ')[0])), ['slc-mark', 'slc-price', 'slc-review']);
 
     // Simulate YouTube SPA navigation: description replaced in place.
     await page.evaluate(() => {

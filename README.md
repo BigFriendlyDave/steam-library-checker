@@ -12,6 +12,12 @@ Games you don't own also show Steam's current price, e.g. `-70% $8.99` (hover fo
 price). Prices are in your Steam account's currency and refresh every hour. Free or unavailable
 games show no price.
 
+They also show Steam's review score, e.g. `👍 95%`, coloured like Steam (blue positive, orange
+mixed, red negative); hover for the full verdict, such as "Very Positive · 95% of 19,413 reviews
+(All Reviews)". It matches what Steam shows you, including your review-language setting. Scores are
+read from each game's store page (two at a time) and remembered for a week. Games with too few
+reviews show no score.
+
 ## Install (Chrome, Edge, Brave)
 
 1. Unzip `steam-library-checker.zip` somewhere you'll keep it (Chrome loads it from that folder).
