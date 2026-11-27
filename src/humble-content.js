@@ -72,15 +72,23 @@
       if (!el || el.closest(SKIP)) continue;
       found.push({ el, node: n, title: t });
     }
+    // Image tiles (e.g. the Choice carousel) are buttons/links labelled with the title.
+    for (const el of document.querySelectorAll('button[aria-label], a[aria-label]')) {
+      const t = el.getAttribute('aria-label').trim();
+      if (!want.has(t) || el.closest(SKIP)) continue;
+      const ownText = [...el.childNodes].some((x) => x.nodeType === 3 ? x.nodeValue.trim() : x.nodeType === 1 && !x.matches('.slc-badge') && x.textContent.trim());
+      if (!ownText) found.push({ el, node: null, title: t });
+    }
     return found;
   }
 
+  // node: the title's text node (badge goes right after it), or null for an image tile (badge in its corner).
   function place(el, node, title, status, tip) {
     const old = el.querySelector(':scope > .slc-badge');
     if (old && old.dataset.slcFor === title && old.dataset.slcStatus === status) return;
     if (old) old.remove();
     const b = document.createElement('span');
-    b.className = 'slc-badge slc-' + status;
+    b.className = 'slc-badge slc-' + status + (node ? '' : ' slc-overlay');
     b.title = tip;
     b.dataset.slcFor = title;
     b.dataset.slcStatus = status;
@@ -88,7 +96,8 @@
     mark.className = 'slc-mark';
     mark.textContent = BADGES[status].text;
     b.append(mark);
-    node.after(b);
+    if (node) node.after(b);
+    else el.append(b);
   }
 
   let scanning = false;
@@ -109,7 +118,7 @@
         ]);
         const owned = toOwned(state);
         for (const { el, node, title } of spots) {
-          if (!node.isConnected) continue;
+          if (!(node || el).isConnected) continue;
           const appid = apps ? apps[title] : null;
           let status;
           let tip;

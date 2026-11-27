@@ -47,7 +47,9 @@ const APPS = { Zoominoes: 3282420, 'Into The Grid': 2576200, 'Panzer Deck': 3872
     // Client-side navigation to the Choice page: the extension re-reads the new page's data.
     await page.evaluate(() => {
       history.pushState({}, '', '/membership');
-      document.body.insertAdjacentHTML('beforeend', '<section id="choice"><h3>Space Haven</h3><h3>The Outer Worlds 2</h3></section>');
+      document.body.insertAdjacentHTML('beforeend', '<section id="choice"><h3>Space Haven</h3><h3>The Outer Worlds 2</h3>' +
+        '<button id="tile1" aria-label="Space Haven" style="position:relative"><img alt=""></button>' +
+        '<button id="tile2" aria-label="The Outer Worlds 2" style="position:relative"><img alt=""></button></section>');
     });
     await page.waitForFunction(() => document.querySelectorAll('#choice .slc-badge').length >= 1, null, { timeout: 10000 });
     await page.waitForTimeout(800);
@@ -55,6 +57,10 @@ const APPS = { Zoominoes: 3282420, 'Into The Grid': 2576200, 'Panzer Deck': 3872
     console.log(choice);
     assert.deepEqual(choice, ['slc-badge slc-owned', 'none'], 'Outer Worlds 2 is not a Steam key, so no badge');
     assert.ok(!searches.includes('The Outer Worlds 2'), 'non-Steam items are not looked up');
+    // Carousel tiles are image buttons labelled with the title: marker goes in the tile's corner.
+    await page.waitForSelector('#tile1 .slc-badge.slc-overlay', { timeout: 5000 });
+    assert.equal(await page.getAttribute('#tile1 .slc-badge', 'class'), 'slc-badge slc-owned slc-overlay');
+    assert.equal(await page.locator('#tile2 .slc-badge').count(), 0);
     console.log('E2E PASS');
   } finally {
     await ctx.close();

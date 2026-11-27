@@ -57,3 +57,22 @@
 .slc-review-positive { color: #66c0f4; }
 .slc-review-mixed { color: #c9a33a; }
 .slc-review-negative { color: #d9534f; }
+
+/* Marker in the corner of an image tile (Humble Choice carousel). */
+.slc-badge.slc-overlay {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 2;
+  margin: 0;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.7);
+  font-size: 14px;
+  pointer-events: auto;
+}
+.slc-badge.slc-overlay.slc-unknown {
+  width: auto;
+  height: auto;
+  background: rgba(0, 0, 0, 0.7);
+}
