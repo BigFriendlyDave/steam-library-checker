@@ -84,18 +84,48 @@
     }
   }
 
+  // Debounce, but never wait more than MAX_WAIT_MS: a busy page must not starve the scan.
+  const DEBOUNCE_MS = 300;
+  const MAX_WAIT_MS = 1000;
   let timer = null;
-  const schedule = () => {
+  let firstPending = null;
+  const run = () => {
     clearTimeout(timer);
-    timer = setTimeout(scan, 300);
+    timer = null;
+    firstPending = null;
+    scan();
+  };
+  const schedule = () => {
+    const now = Date.now();
+    if (firstPending === null) firstPending = now;
+    clearTimeout(timer);
+    timer = setTimeout(run, Math.max(0, Math.min(DEBOUNCE_MS, firstPending + MAX_WAIT_MS - now)));
+  };
+
+  const ours = (n) => n.nodeType === 1 && n.classList.contains('slc-badge');
+  const touchesDescription = (n) =>
+    n.nodeType === 1 && (n.closest(SCOPE) || n.querySelector(SCOPE));
+  const relevant = (m) => {
+    if (m.type === 'childList') {
+      const nodes = [...m.addedNodes, ...m.removedNodes];
+      if (nodes.length && nodes.every(ours)) return false; // only our own badges
+      const target = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+      return !!(target && target.closest(SCOPE)) || [...m.addedNodes].some(touchesDescription);
+    }
+    return !!(m.target.closest && m.target.closest(SCOPE)); // href change
   };
 
   new MutationObserver((muts) => {
-    // Ignore mutations that are only our own badges being added/removed.
-    const ours = (n) => n.nodeType === 1 && n.classList.contains('slc-badge');
-    if (muts.every((m) => m.type === 'childList' && [...m.addedNodes, ...m.removedNodes].every(ours))) return;
-    schedule();
+    if (muts.some(relevant)) schedule();
   }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
   document.addEventListener('yt-navigate-finish', schedule);
+
+  // Library data changed (login, Refresh, background update): re-check every link.
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (!Object.keys(changes).some((k) => k === 'owned' || k.startsWith('pkg:'))) return;
+    document.querySelectorAll('a[data-slc-href]').forEach((a) => delete a.dataset.slcHref);
+    schedule();
+  });
   schedule();
 })();
