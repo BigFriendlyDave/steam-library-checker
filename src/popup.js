@@ -10,13 +10,17 @@ function ago(ts) {
 
 function render(st) {
   const hasData = st && st.updatedAt != null;
-  const count = hasData ? st.apps.length.toLocaleString() : 0;
-  if (st && st.loggedIn && hasData) {
-    $('status').textContent = '✅ Logged in · ' + count + ' games';
+  const n = hasData ? st.apps.length : 0;
+  const count = n.toLocaleString() + (n === 1 ? ' item' : ' items');
+  if (!st) {
+    $('status').textContent = 'Extension is starting — try again';
+    $('detail').textContent = '';
+  } else if (st.loggedIn && hasData) {
+    $('status').textContent = '✅ Logged in · ' + count + ' in library';
     $('detail').textContent = 'Updated ' + ago(st.updatedAt);
   } else if (hasData) {
     $('status').textContent = '⚠️ Not logged in to Steam';
-    $('detail').textContent = 'Using your saved library (' + count + ' games, ' + ago(st.updatedAt) + '). Log in at store.steampowered.com to update.';
+    $('detail').textContent = 'Using your saved library (' + count + ', ' + ago(st.updatedAt) + '). Log in at store.steampowered.com to update.';
   } else {
     $('status').textContent = '⚠️ Log in to Steam in Chrome';
     $('detail').textContent = 'Log in at store.steampowered.com, then press Refresh.';
@@ -26,7 +30,7 @@ function render(st) {
 }
 
 function ask(type) {
-  chrome.runtime.sendMessage({ type }, render);
+  chrome.runtime.sendMessage({ type }, (st) => render(chrome.runtime.lastError || !st || st.error && !('apps' in st) ? null : st));
 }
 
 $('refresh').addEventListener('click', () => {

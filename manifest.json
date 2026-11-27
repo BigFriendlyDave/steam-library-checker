@@ -1,15 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Steam Library Checker",
-  "version": "1.0.0",
-  "description": "Marks Steam links in YouTube video descriptions: ✅ already in your library, ⚠️ not owned.",
+  "version": "1.1.0",
+  "description": "Marks Steam links in YouTube video descriptions: ✅ owned, 💙 wishlisted, ⚠️ not owned, with current Steam prices.",
   "permissions": ["storage"],
   "host_permissions": ["https://store.steampowered.com/*", "https://www.youtube.com/*"],
   "background": { "service_worker": "src/background.js" },
   "content_scripts": [
     {
       "matches": ["https://www.youtube.com/*"],
-      "js": ["src/lib/links.js", "src/lib/ownership.js", "src/content.js"],
+      "js": ["src/lib/links.js", "src/lib/ownership.js", "src/lib/steam.js", "src/content.js"],
       "css": ["src/badge.css"],
       "run_at": "document_idle"
     }

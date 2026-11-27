@@ -1,5 +1,5 @@
 // Background service worker: owns all requests to Steam and the cache.
-importScripts('lib/steam.js', 'lib/cache.js');
+importScripts('lib/steam.js', 'lib/cache.js', 'lib/prices.js');
 
 const STORE = 'https://store.steampowered.com';
 const storage = {
@@ -24,24 +24,46 @@ const owned = SLC.createOwnedStore({
   now: () => Date.now(),
 });
 
+const PKG_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const packageUrl = (id) => STORE + '/api/packagedetails?packageids=' + id;
+
+const prices = SLC.createPriceStore({
+  fetchAppPrices: (ids) => fetchJson(STORE + '/api/appdetails?appids=' + ids.join(',') + '&filters=price_overview'),
+  fetchPackage: (id) => fetchJson(packageUrl(id)),
+  storage,
+  now: () => Date.now(),
+});
+
 async function getPackageApps(id) {
   const key = 'pkg:' + id;
   const cached = await storage.get(key);
-  if (cached && Date.now() - cached.at < SLC.MAX_AGE_MS * 4) return cached.apps;
+  if (cached && Date.now() - cached.at < PKG_MAX_AGE_MS) return cached.apps;
   try {
-    const apps = SLC.parsePackageApps(await fetchJson(STORE + '/api/packagedetails?packageids=' + id), id);
-    if (apps) await storage.set(key, { apps, at: Date.now() });
-    return apps;
+    const d = SLC.parsePackageDetails(await fetchJson(packageUrl(id)), id);
+    if (!d) return cached ? cached.apps : null;
+    const at = Date.now();
+    await storage.set(key, { apps: d.apps, at });
+    await storage.set('price:sub:' + id, { price: d.price, at });
+    return d.apps;
   } catch {
     return cached ? cached.apps : null;
   }
 }
+
+// Evict old package/price entries so storage doesn't grow forever.
+(async () => {
+  const all = await chrome.storage.local.get(null);
+  const now = Date.now();
+  const old = [...SLC.staleKeys(all, 'pkg:', now, PKG_MAX_AGE_MS), ...SLC.staleKeys(all, 'price:', now, SLC.PRICE_MAX_AGE_MS)];
+  if (old.length) await chrome.storage.local.remove(old);
+})();
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   const handlers = {
     getOwned: () => owned.get(),
     refresh: () => owned.refresh(),
     getPackageApps: () => getPackageApps(Number(msg.id)),
+    getPrices: () => prices.getPrices({ apps: msg.apps || [], subs: msg.subs || [] }),
   };
   const h = msg && handlers[msg.type];
   if (!h) return false;

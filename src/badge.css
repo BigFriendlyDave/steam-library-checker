@@ -19,3 +19,26 @@
   font-weight: 700;
   font-family: Roboto, Arial, sans-serif;
 }
+
+.slc-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.slc-price {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: #4c6b22;
+  color: #beee11;
+  font-size: 0.85em;
+  font-weight: 600;
+  font-family: Roboto, Arial, sans-serif;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.slc-not-owned .slc-price:not([title]),
+.slc-wishlisted .slc-price:not([title]) {
+  background: rgba(127, 127, 127, 0.2);
+  color: inherit;
+}
