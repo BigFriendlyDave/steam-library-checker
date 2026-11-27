@@ -33,3 +33,7 @@ npm test          # unit tests
 npm run e2e       # loads the extension in Chromium against a sample page (needs Playwright)
 bash scripts/package.sh
 ```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
