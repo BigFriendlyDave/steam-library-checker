@@ -44,25 +44,43 @@
     return next && next.classList.contains('slc-badge') ? next : null;
   }
 
-  function placeBadge(a, status, title, price) {
+  function placeBadge(a, href, status, title) {
     const old = badgeFor(a);
     if (old) old.remove();
     const b = document.createElement('span');
     b.className = 'slc-badge slc-' + status;
     b.title = title;
-    b.dataset.slcFor = a.href;
+    b.dataset.slcFor = href;
     const mark = document.createElement('span');
     mark.className = 'slc-mark';
     mark.textContent = BADGES[status].text;
     b.append(mark);
-    if (price) {
+    a.after(b);
+    a.dataset.slcHref = href;
+  }
+
+  // Prices arrive after the badges; only fill a badge that still belongs to the same link.
+  async function fillPrices(results) {
+    const want = results.filter((r) => PRICED.has(r.status));
+    if (!want.length) return;
+    const prices = await send({
+      type: 'getPrices',
+      apps: want.filter((r) => r.link.kind === 'app').map((r) => r.link.id),
+      subs: want.filter((r) => r.link.kind === 'sub').map((r) => r.link.id),
+    });
+    if (!prices) return;
+    for (const { a, href, link } of want) {
+      const badge = badgeFor(a);
+      if (!a.isConnected || a.href !== href || !badge || badge.dataset.slcFor !== href) continue;
+      if (badge.querySelector('.slc-price')) continue;
+      const label = formatPrice((link.kind === 'app' ? prices.apps : prices.subs || {})[link.id]);
+      if (!label) continue;
       const ps = document.createElement('span');
       ps.className = 'slc-price';
-      ps.textContent = price.text;
-      if (price.title) ps.title = price.title;
-      b.append(ps);
+      ps.textContent = label.text;
+      if (label.title) ps.title = label.title;
+      badge.append(ps);
     }
-    a.after(b);
   }
 
   // Remove badges whose link changed or vanished (YouTube reuses DOM nodes between videos).
@@ -90,37 +108,27 @@
           r.querySelectorAll('a[href]').forEach((a) => {
             if (a.dataset.slcHref === a.href && badgeFor(a)) return;
             const link = parseSteamLink(a.href);
-            if (link) todo.push({ a, link });
+            if (link) todo.push({ a, link, href: a.href });
           }));
         if (!todo.length) break;
         const owned = toOwned(await send({ type: 'getOwned' }));
         const results = [];
-        for (const { a, link } of todo) {
+        for (const { a, link, href } of todo) {
           let pkgApps;
           if (owned && link.kind === 'sub' && !owned.packages.has(link.id)) {
             pkgApps = await send({ type: 'getPackageApps', id: link.id });
           }
+          if (!a.isConnected) continue;
+          if (a.href !== href) { again = true; continue; } // YouTube reused the link meanwhile
           const status = ownershipStatus(link, owned, pkgApps);
           let title = BADGES[status].title;
           if (orphaned) title = ORPHAN_TITLE;
           else if (link.kind === 'bundle') title = BUNDLE_TITLE;
           else if (status === 'unknown' && owned && link.kind === 'sub') title = PACKAGE_TITLE;
-          results.push({ a, link, status, title });
+          placeBadge(a, href, status, title);
+          results.push({ a, link, href, status });
         }
-        const want = results.filter((r) => PRICED.has(r.status));
-        const priceMsg = {
-          type: 'getPrices',
-          apps: want.filter((r) => r.link.kind === 'app').map((r) => r.link.id),
-          subs: want.filter((r) => r.link.kind === 'sub').map((r) => r.link.id),
-        };
-        const prices = want.length ? (await send(priceMsg)) || { apps: {}, subs: {} } : { apps: {}, subs: {} };
-        for (const { a, link, status, title } of results) {
-          if (!a.isConnected) continue;
-          const table = link.kind === 'app' ? prices.apps : prices.subs;
-          const price = PRICED.has(status) && table ? formatPrice(table[link.id]) : null;
-          placeBadge(a, status, title, price);
-          a.dataset.slcHref = a.href;
-        }
+        fillPrices(results); // not awaited: badges never wait for prices
         if (orphaned) observer.disconnect();
       } while (again);
     } finally {

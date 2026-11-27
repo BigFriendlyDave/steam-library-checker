@@ -49,9 +49,56 @@ async function busyPageStillGetsBadged() {
   }
 }
 
+async function slowPrices(ctx, ms) {
+  await ctx.route('https://store.steampowered.com/dynamicstore/userdata/**', (r) =>
+    r.fulfill({ contentType: 'application/json', body: JSON.stringify({ rgOwnedApps: [1488200], rgOwnedPackages: [] }) }));
+  await ctx.route('https://store.steampowered.com/api/appdetails**', async (r) => {
+    await new Promise((res) => setTimeout(res, ms));
+    r.fulfill({ contentType: 'application/json', body: JSON.stringify({ 2292800: { success: true, data: { price_overview: { currency: 'USD', initial: 1999, final: 999, discount_percent: 50, initial_formatted: '$19.99', final_formatted: '$9.99' } } } }) }).catch(() => {});
+  });
+  await ctx.route('https://www.youtube.com/watch**', (r) => r.fulfill({ contentType: 'text/html', body: PAGE }));
+}
+
+async function badgesDoNotWaitForPrices() {
+  const { ctx } = await launch();
+  try {
+    await slowPrices(ctx, 4000);
+    const page = await ctx.newPage();
+    await page.goto('https://www.youtube.com/watch?v=a');
+    await page.waitForFunction(() => document.querySelectorAll('.slc-badge').length === 2, null, { timeout: 2000 }).catch(() => {});
+    assert.deepEqual(await badgeClasses(page), ['slc-owned', 'slc-not-owned'], 'badges should appear before prices arrive');
+    await page.waitForSelector('.slc-not-owned .slc-price', { timeout: 8000 });
+    assert.equal(await page.textContent('.slc-not-owned .slc-price'), '-50% $9.99');
+    console.log('PASS badges do not wait for prices');
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function recycledLinkDuringPriceRequest() {
+  const { ctx } = await launch();
+  try {
+    await slowPrices(ctx, 3000);
+    const page = await ctx.newPage();
+    await page.goto('https://www.youtube.com/watch?v=a');
+    // While the first scan's price request is out, YouTube points the not-owned link at an owned game.
+    await page.waitForTimeout(800);
+    await page.evaluate(() => { document.querySelectorAll('#exp a')[1].href = 'https://store.steampowered.com/app/1488200/'; });
+    await page.waitForTimeout(5000);
+    const final = await page.evaluate(() => [...document.querySelectorAll('#exp a')].map((a) => {
+      const b = a.nextElementSibling;
+      return b && b.matches('.slc-badge') ? b.className.replace('slc-badge ', '') : 'none';
+    }));
+    assert.deepEqual(final, ['slc-owned', 'slc-owned'], 'link now pointing at an owned game must show ✅');
+    console.log('PASS recycled link during price request');
+  } finally {
+    await ctx.close();
+  }
+}
+
 (async () => {
   let failed = 0;
-  for (const t of [libraryChangeUpdatesBadges, busyPageStillGetsBadged]) {
+  for (const t of [libraryChangeUpdatesBadges, busyPageStillGetsBadged, badgesDoNotWaitForPrices, recycledLinkDuringPriceRequest]) {
     try { await t(); } catch (e) { failed++; console.error('FAIL', t.name, e.message.split('\n')[0]); }
   }
   if (failed) process.exit(1);

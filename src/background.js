@@ -2,13 +2,14 @@
 importScripts('lib/steam.js', 'lib/cache.js', 'lib/prices.js');
 
 const STORE = 'https://store.steampowered.com';
+const FETCH_TIMEOUT_MS = 8000; // Steam is slow during big sales; never hang forever
 const storage = {
   get: async (k) => (await chrome.storage.local.get(k))[k],
   set: async (k, v) => chrome.storage.local.set({ [k]: v }),
 };
 
 async function fetchJson(url) {
-  const res = await fetch(url, { credentials: 'include', cache: 'no-store' });
+  const res = await fetch(url, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const text = await res.text();
   try {
