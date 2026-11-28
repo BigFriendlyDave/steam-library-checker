@@ -78,10 +78,7 @@ async function getPackageApps(id) {
   if (old.length) await chrome.storage.local.remove(old);
 })();
 
-self.slcMessageCount = 0; // read by the end-to-end tests
-
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  self.slcMessageCount++;
   const handlers = {
     getOwned: () => owned.get(),
     refresh: () => owned.refresh(),

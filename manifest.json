@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Steam Library Checker",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Marks Steam games on YouTube descriptions and Humble Bundle pages: ✅ owned, 💙 wishlisted, ⚠️ not owned, with Steam prices and review scores on YouTube.",
   "permissions": [
     "storage"
@@ -49,10 +49,15 @@
     "default_popup": "src/popup.html",
     "default_title": "Steam Library Checker",
     "default_icon": {
-      "128": "icons/icon128.png"
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
     }
   },
   "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   }
 }

@@ -59,15 +59,24 @@ const DEVS = { 3282420: ['Starlight Games inc.'], 2576200: ['Flatline Studios'],
     assert.equal(await page.locator('.slc-badge').count(), 5, 'one badge per title');
 
     // A ticking countdown must not cause constant re-checking.
-    const before = await sw.evaluate(() => self.slcMessageCount);
+    // Count messages reaching the background from here on, with a listener added by the test itself.
+    await sw.evaluate(() => {
+      self.testMessageCount = 0;
+      chrome.runtime.onMessage.addListener(() => { self.testMessageCount++; });
+    });
+    const before = 0;
     await page.evaluate(() => {
       const c = document.createElement('div'); c.id = 'countdown'; document.body.prepend(c);
       let n = 0; setInterval(() => { c.textContent = 'Offer ends in ' + (n++) + 's'; }, 100);
     });
     await page.waitForTimeout(3000);
-    const during = (await sw.evaluate(() => self.slcMessageCount)) - before;
+    const during = (await sw.evaluate(() => self.testMessageCount)) - before;
     console.log('messages during 3s of countdown:', during);
     assert.ok(during <= 2, 'countdown ticks should not trigger lookups');
+    // Sanity check that the counter works: a fresh page load does message the background.
+    await page.reload();
+    await page.waitForFunction(() => document.querySelectorAll('#cards .slc-badge').length === 5, null, { timeout: 10000 });
+    assert.ok((await sw.evaluate(() => self.testMessageCount)) > during, 'message counter should see the reload');
 
     // Client-side navigation to the Choice page: the extension re-reads the new page's data.
     await page.evaluate(() => {
